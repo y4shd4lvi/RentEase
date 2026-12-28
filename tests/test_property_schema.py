@@ -16,7 +16,7 @@ def test_valid_property():
     assert property_data.monthly_rent == Decimal("18000.00")
     assert property_data.bedrooms == 2
     assert property_data.address == "Kothrud, Pune"
- 
+
 
 def test_negative_rent_rejected():
     with pytest.raises(ValidationError):
@@ -26,4 +26,3 @@ def test_negative_rent_rejected():
             monthly_rent=Decimal("-18000.00"),
             bedrooms=2,
         )
-    

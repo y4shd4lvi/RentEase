@@ -12,17 +12,14 @@ def test_health_check() -> None:
     assert response.status_code == 200
     assert response.json() == {"status": "ok"}
 
-def test_app_info() -> None: 
+
+def test_app_info() -> None:
     response = client.get("/app-info")
-    
+
     settings = get_settings()
-    
+
     assert response.status_code == 200
     assert response.json() == {
-    "name": settings.app_name,
-    "version": settings.app_version,
-}
-    
-    
-     
-      
+        "name": settings.app_name,
+        "version": settings.app_version,
+    }
