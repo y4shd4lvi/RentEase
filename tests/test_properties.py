@@ -1,7 +1,11 @@
 from fastapi.testclient import TestClient
+import httpx
 from pydantic import Field
 
 from rentease.main import app
+from decimal import Decimal
+
+from rentease.services import exchange
 
 
 client = TestClient(app)
@@ -67,3 +71,47 @@ def test_delete_property() -> None:
     assert get_response.status_code == 404
     
     
+    
+from decimal import Decimal
+
+from rentease.services import exchange
+
+
+def test_rent_conversions(monkeypatch) -> None:
+    async def fake_rate(client, base, quote) -> Decimal:
+        return Decimal("0.01")
+
+    monkeypatch.setattr(exchange, "fetch_rate", fake_rate)
+    payload = {
+        "title": "Test Flat",
+        "address": "1 Test Road",
+        "monthly_rent": "10000.00",
+        "bedrooms": 1,
+    }
+    property_id = client.post("/properties", json=payload).json()["id"]
+
+    response = client.get(f"/properties/{property_id}/rent-conversions")
+
+    assert response.status_code == 200
+    assert response.json() == {"USD": "100.00", "EUR": "100.00"}    
+    
+
+
+def test_fail_rent_conversion(monkeypatch) -> None:
+    async def fake_rate_fail(client , base , quote) -> Decimal:
+        raise httpx.ConnectError("down")
+    
+    monkeypatch.setattr(exchange, "fetch_rate", fake_rate_fail)
+    payload = {
+        "title": "Test Flat",
+        "address": "1 Test Road",
+        "monthly_rent": "10000.00",
+        "bedrooms": 1,
+    } 
+    
+    property_id = client.post("/properties", json=payload).json()["id"]
+    response = client.get(f"/properties/{property_id}/rent-conversions")
+    
+    assert response.status_code == 502
+    
+     

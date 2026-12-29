@@ -7,6 +7,12 @@ from rentease.schemas.property import (
     PropertyUpdate,
 )
 
+from decimal import Decimal
+
+import httpx
+
+from rentease.services import exchange
+
 router = APIRouter(prefix="/properties", tags=["Properties"])
 
 properties: list[PropertyResponse] = []
@@ -75,6 +81,14 @@ def delete_property(property_id: int) -> None:
     properties.pop(index)
     return None
 
+
+@router.get("/{property_id}/rent-conversions")
+async def rent_conversions(property_id: int) -> dict[str, Decimal]:
+    rent = properties[find_index(property_id)].monthly_rent
+    try:
+        return await exchange.convert_amount(rent)
+    except httpx.HTTPError:
+        raise HTTPException(status_code=502, detail="Exchange rate service failed")
 
  
  
