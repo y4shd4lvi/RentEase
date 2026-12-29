@@ -1,8 +1,11 @@
 from itertools import count
 
 from fastapi import APIRouter, status, HTTPException
-
-from rentease.schemas.property import PropertyCreate, PropertyResponse
+from rentease.schemas.property import (
+    PropertyCreate,
+    PropertyResponse,
+    PropertyUpdate,
+)
 
 router = APIRouter(prefix="/properties", tags=["Properties"])
 
@@ -32,3 +35,46 @@ def get_property(property_id: int) -> PropertyResponse:
     raise HTTPException(
         status_code=status.HTTP_404_NOT_FOUND, detail="Property not found"
     )
+    
+    
+###################################################################################
+#FUNCTION TO FIND INDEX OF PROPERTY IN LIST, USED FOR UPDATE AND REPLACE ENDPOINTS    
+def find_index(property_id: int) -> int:
+    for index, item in enumerate(properties):
+        if item.id == property_id:
+            return index
+    raise HTTPException(status_code=404, detail="Property not found")
+###################################################################################
+
+
+
+
+@router.put("/{property_id}", response_model=PropertyResponse)
+def replace_property(property_id: int, data: PropertyCreate) -> PropertyResponse:
+    index = find_index(property_id)
+    updated = PropertyResponse(
+        id=property_id,
+        is_available=properties[index].is_available,
+        **data.model_dump(),
+    )
+    properties[index] = updated
+    return updated
+
+
+@router.patch("/{property_id}", response_model=PropertyResponse)
+def update_property(property_id: int, data: PropertyUpdate) -> PropertyResponse:
+    index = find_index(property_id)
+    changes = data.model_dump(exclude_unset=True)
+    properties[index] = properties[index].model_copy(update=changes)
+    return properties[index]  
+
+
+@router.delete("/{property_id}", status_code=status.HTTP_204_NO_CONTENT)
+def delete_property(property_id: int) -> None:
+    index = find_index(property_id)
+    properties.pop(index)
+    return None
+
+
+ 
+ 
