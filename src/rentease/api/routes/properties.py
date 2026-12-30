@@ -1,94 +1,81 @@
-from itertools import count
-
-from fastapi import APIRouter, status, HTTPException
-from rentease.schemas.property import (
-    PropertyCreate,
-    PropertyResponse,
-    PropertyUpdate,
-)
-
 from decimal import Decimal
 
 import httpx
+from fastapi import APIRouter, Depends, HTTPException, status
+from sqlalchemy import select
+from sqlalchemy.orm import Session
 
+from rentease.db.session import get_db
+from rentease.models.property import Property
+from rentease.schemas.property import PropertyCreate, PropertyResponse, PropertyUpdate
 from rentease.services import exchange
 
 router = APIRouter(prefix="/properties", tags=["Properties"])
 
-properties: list[PropertyResponse] = []
-id_counter = count(1)
+
+def get_property_or_404(property_id: int, db: Session = Depends(get_db)) -> Property:
+    found = db.get(Property, property_id)
+    if found is None:
+        raise HTTPException(status_code=404, detail="Property not found")
+    return found
+
+
+def save(db: Session, item: Property, changes: dict) -> Property:
+    for field, value in changes.items():
+        setattr(item, field, value)
+    db.add(item)
+    db.commit()
+    db.refresh(item)
+    return item
 
 
 @router.post("", response_model=PropertyResponse, status_code=status.HTTP_201_CREATED)
-def create_property(data: PropertyCreate) -> PropertyResponse:
-    new_property = PropertyResponse(
-        id=next(id_counter), is_available=True, **data.model_dump()
-    )
-    properties.append(new_property)
-    return new_property
+def create_property(data: PropertyCreate, db: Session = Depends(get_db)):
+    return save(db, Property(), data.model_dump())
 
 
 @router.get("", response_model=list[PropertyResponse])
-def list_properties() -> list[PropertyResponse]:
-    return properties
+def list_properties(db: Session = Depends(get_db)):
+    return db.scalars(select(Property).order_by(Property.id)).all()
 
 
 @router.get("/{property_id}", response_model=PropertyResponse)
-def get_property(property_id: int) -> PropertyResponse:
-    for property in properties:
-        if property.id == property_id:
-            return property
-    raise HTTPException(
-        status_code=status.HTTP_404_NOT_FOUND, detail="Property not found"
-    )
-    
-    
-###################################################################################
-#FUNCTION TO FIND INDEX OF PROPERTY IN LIST, USED FOR UPDATE AND REPLACE ENDPOINTS    
-def find_index(property_id: int) -> int:
-    for index, item in enumerate(properties):
-        if item.id == property_id:
-            return index
-    raise HTTPException(status_code=404, detail="Property not found")
-###################################################################################
-
-
+def get_property(item: Property = Depends(get_property_or_404)):
+    return item
 
 
 @router.put("/{property_id}", response_model=PropertyResponse)
-def replace_property(property_id: int, data: PropertyCreate) -> PropertyResponse:
-    index = find_index(property_id)
-    updated = PropertyResponse(
-        id=property_id,
-        is_available=properties[index].is_available,
-        **data.model_dump(),
-    )
-    properties[index] = updated
-    return updated
+def replace_property(
+    data: PropertyCreate,
+    item: Property = Depends(get_property_or_404),
+    db: Session = Depends(get_db),
+):
+    return save(db, item, data.model_dump())
 
 
 @router.patch("/{property_id}", response_model=PropertyResponse)
-def update_property(property_id: int, data: PropertyUpdate) -> PropertyResponse:
-    index = find_index(property_id)
-    changes = data.model_dump(exclude_unset=True)
-    properties[index] = properties[index].model_copy(update=changes)
-    return properties[index]  
+def update_property(
+    data: PropertyUpdate,
+    item: Property = Depends(get_property_or_404),
+    db: Session = Depends(get_db),
+):
+    return save(db, item, data.model_dump(exclude_unset=True))
 
 
 @router.delete("/{property_id}", status_code=status.HTTP_204_NO_CONTENT)
-def delete_property(property_id: int) -> None:
-    index = find_index(property_id)
-    properties.pop(index)
-    return None
+def delete_property(
+    item: Property = Depends(get_property_or_404),
+    db: Session = Depends(get_db),
+) -> None:
+    db.delete(item)
+    db.commit()
 
 
 @router.get("/{property_id}/rent-conversions")
-async def rent_conversions(property_id: int) -> dict[str, Decimal]:
-    rent = properties[find_index(property_id)].monthly_rent
+async def rent_conversions(
+    item: Property = Depends(get_property_or_404),
+) -> dict[str, Decimal]:
     try:
-        return await exchange.convert_amount(rent)
+        return await exchange.convert_amount(item.monthly_rent)
     except httpx.HTTPError:
         raise HTTPException(status_code=502, detail="Exchange rate service failed")
-
- 
- 

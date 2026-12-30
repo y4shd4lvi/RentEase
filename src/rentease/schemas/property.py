@@ -1,6 +1,6 @@
 from decimal import Decimal
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, ConfigDict, Field
 
 
 class PropertyCreate(BaseModel):
@@ -11,6 +11,8 @@ class PropertyCreate(BaseModel):
 
 
 class PropertyResponse(PropertyCreate):
+    model_config = ConfigDict(from_attributes=True)
+
     id: int
     is_available: bool
     
@@ -21,4 +23,5 @@ class PropertyUpdate(BaseModel):
     monthly_rent: Decimal = Field(default=None, gt=0, max_digits=10, decimal_places=2)
     bedrooms: int = Field(default=None, ge=0, le=20)
     
+       
         
